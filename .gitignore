@@ -1,0 +1,12 @@
+.env
+__pycache__/
+*.png
+.pytest_cache/
+venv/
+.venv/
+*.pyc
+*.aux
+venv/
+.venv/
+*.pyc
+*.aux
