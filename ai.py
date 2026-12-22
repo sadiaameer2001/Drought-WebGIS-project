@@ -227,6 +227,7 @@ def forecast_for(P: pd.DataFrame, models: dict, district_id: str) -> dict:
 # ------------------------------------------------------------------ router
 class AskBody(BaseModel):
     question: str
+    lang: str = "en"
 
 
 def make_router(engine, rows, one, month_date):
@@ -258,9 +259,9 @@ def make_router(engine, rows, one, month_date):
             raise HTTPException(404, str(e))
 
     @r.get("/api/report")
-    def report(district_id: str, month: str):
+    def report(district_id: str, month: str, lang: str = "en"):
         d = month_date(month)
-        key = (district_id, d)
+        key = (district_id, d, lang)
         if key in report_cache:
             return report_cache[key]
         info = one("""SELECT dd.name, dd.province, e.area_km2, e.population_2020, e.cropland_km2
@@ -284,7 +285,7 @@ def make_router(engine, rows, one, month_date):
                  "cropland_km2": jsonable(info["cropland_km2"]),
                  "latest_12_months_newest_first": [{k: (round(jsonable(v), 2) if isinstance(jsonable(v), float) else jsonable(v))
                                                     for k, v in h.items()} for h in hist]}
-        system = PROMPTS["report"]
+        system = PROMPTS["report"] + (" Write the reply in Urdu." if lang == "ur" else "")
         text_out = llm(system, json.dumps(facts, default=str))
         res = {"district_id": district_id, "month": month, "text": text_out}
         report_cache[key] = res
@@ -313,7 +314,7 @@ def make_router(engine, rows, one, month_date):
         except Exception as e:
             raise HTTPException(400, f"The query could not be run: {str(e).splitlines()[0][:200]}")
         answer = llm(
-            PROMPTS["answer"],
+            PROMPTS["answer"] + (" Write the reply in Urdu." if body.lang == "ur" else ""),
             json.dumps({"question": q, "columns": cols, "rows": data[:30], "total_rows": len(data)}, default=str),
             max_tokens=400)
         return {"question": q, "answer": answer, "sql": sql, "columns": cols, "rows": data[:50]}

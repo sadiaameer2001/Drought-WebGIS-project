@@ -185,6 +185,35 @@ def district(district_id: str, month: str):
     }
 
 
+@app.get("/api/overview")
+def overview(month: str):
+    d = month_date(month)
+    r = rows("""
+        SELECT s.district_id, dd.name, dd.province, s.drought_score AS score, s.drought_class,
+               o.drought_score AS score_3m, e.population_2020 AS population
+        FROM drought_status s
+        JOIN districts dd USING (district_id)
+        LEFT JOIN exposure e USING (district_id)
+        LEFT JOIN drought_status o ON o.district_id = s.district_id
+             AND o.month = (CAST(:m AS date) - INTERVAL '3 months')::date
+        WHERE s.month = :m AND s.drought_score IS NOT NULL""", m=d)
+    for x in r:
+        for k in ("score", "score_3m", "population"):
+            x[k] = f(x[k])
+    return {"districts": r}
+
+
+@app.get("/api/trend")
+def trend(province: str = ""):
+    r = rows("""
+        SELECT s.month, avg(s.drought_score) AS score
+        FROM drought_status s JOIN districts dd USING (district_id)
+        WHERE :p = '' OR dd.province = :p
+        GROUP BY s.month ORDER BY s.month""", p=province)
+    return {"data": [{"month": x["month"].isoformat()[:7],
+                      "score": None if x["score"] is None else round(float(x["score"]), 1)} for x in r]}
+
+
 # ------------------------------------------------------------------ GeoServer pass-through
 @app.get("/geoserver/{path:path}")
 def geoserver_proxy(path: str, request: Request):
@@ -207,10 +236,10 @@ app.include_router(make_router(engine, rows, one, month_date))
 
 
 @app.get("/")
-@app.get("/index.html")
+@app.get("/website.html")
 def home():
     # only index.html is served, never the folder (it holds .env with passwords)
-    return FileResponse(HERE / "index.html")
+    return FileResponse(HERE / "website.html")
 
 
 if __name__ == "__main__":
